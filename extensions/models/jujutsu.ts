@@ -34,6 +34,7 @@ const PublishOutputSchema = z.object({
 type JjResult = { code: number; stdout: string; stderr: string };
 
 async function runJj(args: string[], workdir: string): Promise<JjResult> {
+  // swamp-quality-ignore deno-command: jj is the VCS CLI; there is no swamp primitive for jj operations, the arguments are fixed at each call site, and the jj CLI dependency is documented in the extension README
   const { code, stdout, stderr } = await new Deno.Command("jj", {
     args,
     cwd: workdir,
@@ -47,7 +48,7 @@ async function runJj(args: string[], workdir: string): Promise<JjResult> {
 }
 
 function parseBookmark(pushOutput: string): string {
-  const match = pushOutput.match(/^Creating bookmark (\S+) for revision/m);
+  const match = pushOutput.match(/^\s*Creating bookmark (\S+) for revision/m);
   return match ? match[1] : "";
 }
 
@@ -74,12 +75,18 @@ async function failAndThrow(
 /** Model definition for publishing jj working-copy changes. */
 export const model = {
   type: "@dismal_swamper/jujutsu",
-  version: "2026.09.19.1",
+  version: "2026.12.29.1",
   globalArguments: GlobalArgsSchema,
   upgrades: [
     {
       toVersion: "2026.09.19.1",
       description: "Initial version",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.29.1",
+      description:
+        "Parse created bookmark from stdout and stderr, allowing leading whitespace",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -155,7 +162,8 @@ export const model = {
         }
 
         const push = await runJj(["git", "push", "-c", "@-"], workdir);
-        const bookmark = parseBookmark(push.stdout);
+        // jj writes progress lines such as "Creating bookmark ..." to stderr.
+        const bookmark = parseBookmark(`${push.stdout}\n${push.stderr}`);
         if (push.code !== 0 || !bookmark) {
           return await failAndThrow(
             context,

@@ -4,6 +4,10 @@ Publishes working-copy changes from a jj (jujutsu) repository: describes the
 working-copy commit with a message, starts a fresh working copy, and pushes the
 described commit to the default remote with a change-based bookmark.
 
+This extension shells out to the `jj` CLI (via `Deno.Command`) for all repository
+operations: `jj diff`, `jj describe`, `jj new`, and `jj git push`. The `jj` CLI
+must be available on `PATH`.
+
 ## Usage
 
 Create a model definition, optionally pointing it at the jj repository with the

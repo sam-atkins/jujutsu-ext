@@ -173,6 +173,61 @@ Deno.test("jujutsu - publish writes failure record then throws when describe fai
   }
 });
 
+Deno.test("jujutsu - publish writes failure record then throws when new fails", async () => {
+  const commands = stubJjCommand({
+    diffSummary: "M go.mod\n",
+    newCode: 1,
+  });
+  const { writeResource, context } = makeContext();
+
+  try {
+    await assertRejects(
+      () =>
+        model.methods.publish.execute({ message: "chore: bump deps" }, context),
+      Error,
+      "jj new failed (exit 1): jj: something failed",
+    );
+
+    assertEquals(writeResource.writes.length, 1);
+    assertEquals(writeResource.writes[0].data.success, false);
+    assertEquals(writeResource.writes[0].data.pushed, false);
+    assertEquals(writeResource.writes[0].data.bookmark, "");
+    assertEquals(
+      commands.invocations.filter((i) => i.args[0] === "git").length,
+      0,
+    );
+  } finally {
+    commands.restore();
+  }
+});
+
+Deno.test("jujutsu - publish parses a bookmark written to stderr with leading whitespace", async () => {
+  const commands = stubJjCommand({
+    diffSummary: "M go.mod\n",
+    pushStdout: "",
+    stderr:
+      "  Creating bookmark sam/abc123/chore-bump-deps for revision abc123\n",
+  });
+  const { writeResource, context } = makeContext();
+
+  try {
+    await model.methods.publish.execute(
+      { message: "chore: bump deps" },
+      context,
+    );
+
+    assertEquals(writeResource.writes.length, 1);
+    assertEquals(writeResource.writes[0].data.success, true);
+    assertEquals(writeResource.writes[0].data.pushed, true);
+    assertEquals(
+      writeResource.writes[0].data.bookmark,
+      "sam/abc123/chore-bump-deps",
+    );
+  } finally {
+    commands.restore();
+  }
+});
+
 Deno.test("jujutsu - publish writes failure record then throws when push fails", async () => {
   const commands = stubJjCommand({
     diffSummary: "M go.mod\n",
